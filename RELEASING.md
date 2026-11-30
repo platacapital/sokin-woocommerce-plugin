@@ -49,21 +49,17 @@ The published `v1.1.6` GitHub tag predates the rename from `sokin-pay` to `sokin
 
 ## Initial WordPress.org submission
 
-The first time you publish a plugin slug, WordPress.org's review queue requires a clean zip submitted manually before the SVN repo exists. Build the same zip the workflow would build:
+The first time you publish a plugin slug, WordPress.org's review queue requires a clean zip submitted manually before the SVN repo exists. Build it from the checkout that contains the `sokin-checkout` text domain, not from the `v1.1.6` tag:
 
 ```bash
-WORKTREE=/tmp/sokin-checkout-build
-rm -rf "$WORKTREE"
-git worktree add --detach "$WORKTREE" "v$VERSION"
-cd "$WORKTREE"
-rsync -rc --delete --exclude-from=.distignore ./ ./dist/
-cd dist
-zip -r "/tmp/sokin-checkout-v$VERSION.zip" . -x '*.DS_Store'
-cd - && git worktree remove "$WORKTREE"
-ls -lh "/tmp/sokin-checkout-v$VERSION.zip"
+scripts/build-wporg-zip.sh "/tmp/sokin-checkout-1.1.6.zip"
 ```
 
-Submit the zip at https://wordpress.org/plugins/developers/add/. Once approved, the slug exists on `plugins.svn.wordpress.org` and `scripts/release.sh publish` works end-to-end.
+The archive's only top-level directory is `sokin-checkout/`, and the main file is `sokin-checkout/sokin-checkout.php`. The script refuses the zip when a gettext call, translation template, `block.json` / `package.json` textdomain, or the plugin header uses any domain other than `sokin-checkout`.
+
+Checking out tag `v1.1.6` and zipping `dist/` at the archive root packages the previous `sokin-pay` text domain. WordPress.org then applies the upload slug `sokin-checkout` to that old tree. The pre-rename submission sources contain 20 PHP gettext calls on `sokin-pay`, which is the mismatch the directory review reported. There is no separate Blocks bundle: `includes/checkout.js` is the script that ships, and it is included in the same check.
+
+Submit the zip at https://wordpress.org/plugins/developers/add/. Once approved, the slug exists on `plugins.svn.wordpress.org` and `scripts/release.sh publish` works end-to-end. Automated publishing still has to use a new release made from the updated source. The deploy workflow runs the same check, so dispatching the old tag under the `sokin-checkout` slug fails instead of publishing the stale domain.
 
 ## Failure modes
 

@@ -108,6 +108,10 @@ fi
 # Remove legacy files from pre-sokin-checkout builds so Plugin Check scans only the
 # current plugin tree in reused dev/test environments.
 LEGACY_PLUGIN_FILES=(
+    "$PLUGIN_DIR/sokin-pay.php"
+    "$PLUGIN_DIR/languages/sokin-pay.pot"
+    "$PLUGIN_DIR/languages/sokin-pay.po"
+    "$PLUGIN_DIR/languages/woo-cpay.pot"
     "$PLUGIN_DIR/includes/class_woo_cpay_loader.php"
     "$PLUGIN_DIR/includes/class_woo_cpay_woo_functions.php"
 )

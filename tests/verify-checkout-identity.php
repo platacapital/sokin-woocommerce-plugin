@@ -16,6 +16,7 @@ require_once ABSPATH . 'wp-admin/includes/plugin.php';
 $metadata = get_plugin_data( WP_PLUGIN_DIR . '/sokin-checkout/sokin-checkout.php', false, false );
 platasokin_assert_checkout_identity( 'Sokin Checkout' === $metadata['Name'], 'Plugin display name is Sokin Checkout' );
 platasokin_assert_checkout_identity( 'sokin-checkout' === $metadata['TextDomain'], 'Text domain matches the WordPress.org slug' );
+platasokin_assert_checkout_identity( '/languages' === $metadata['DomainPath'], 'Domain path points at the languages directory' );
 
 $option_filter = static function () {
 	return null;

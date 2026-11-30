@@ -28,6 +28,9 @@ RELEASING.md
 # Build output (prevents rsync self-copy when dist/ is the destination)
 dist/
 
+# Locally built submission archives must not be nested inside the plugin.
+*.zip
+
 # Development assets
 node_modules/
 local-dev/
