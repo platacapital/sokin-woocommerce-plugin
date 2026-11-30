@@ -95,9 +95,13 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
             set -e
-            cd ~/deployments-wordpress
-            mkdir -p pr-${{ github.event.number }}
-            cd pr-${{ github.event.number }}
+            deploy_root=~/deployments-wordpress
+            mkdir -p "$deploy_root"
+            # Same lock as teardown, held for the whole remote script.
+            exec 9>"$deploy_root/.pr-${{ github.event.number }}.deploy.lock"
+            flock 9
+            mkdir -p "$deploy_root/pr-${{ github.event.number }}"
+            cd "$deploy_root/pr-${{ github.event.number }}"
             cat > .env <<EOF
             ECR_REPO_URI=${{ secrets.ECR_URL }}
             IMAGE_TAG=pr-${{ github.sha }}

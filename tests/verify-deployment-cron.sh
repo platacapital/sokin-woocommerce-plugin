@@ -109,4 +109,28 @@ bash "$demo_script" remove
 grep -Fxq '0 2 * * * /usr/local/bin/unrelated-job' "$TEST_CRONTAB"
 [ "$(wc -l < "$TEST_CRONTAB")" = 1 ]
 
+# A tick after the deployment directory disappears removes only that schedule.
+printf '0 2 * * * /usr/local/bin/unrelated-job\n' > "$TEST_CRONTAB"
+mkdir -p "$deployments_dir/demo" "$deployments_dir/pr-42"
+for environment in demo pr-42; do
+  cp "$repo_dir/scripts/manage-wp-cron.sh" "$deployments_dir/$environment/"
+done
+demo_script="$deployments_dir/demo/manage-wp-cron.sh"
+pr_script="$deployments_dir/pr-42/manage-wp-cron.sh"
+bash "$demo_script" install
+bash "$pr_script" install
+cron_command="$(sed -n 's/^\* \* \* \* \* //p' "$TEST_CRONTAB" | grep ' # sokin-wp-cron:demo$')"
+rm -rf "$deployments_dir/demo"
+/bin/sh -c "$cron_command"
+if grep -q ' # sokin-wp-cron:demo$' "$TEST_CRONTAB"; then
+  echo 'Expected a missing deployment directory to remove its schedule.' >&2
+  exit 1
+fi
+grep -q ' # sokin-wp-cron:pr-42$' "$TEST_CRONTAB"
+grep -Fxq '0 2 * * * /usr/local/bin/unrelated-job' "$TEST_CRONTAB"
+# The guard remains outside the deployment directory, so a later tick is a no-op.
+/bin/sh -c "$cron_command"
+grep -q ' # sokin-wp-cron:pr-42$' "$TEST_CRONTAB"
+grep -Fxq '0 2 * * * /usr/local/bin/unrelated-job' "$TEST_CRONTAB"
+
 echo 'PASS: cron installation, concurrent deployment, execution, locking, and teardown'

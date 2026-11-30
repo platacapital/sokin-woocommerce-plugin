@@ -39,13 +39,18 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
             set -e
-            if [ ! -d ~/deployments-wordpress/pr-${{ github.event.number }} ]; then
+            deploy_root=~/deployments-wordpress
+            mkdir -p "$deploy_root"
+            # Same lock as deploy, held for schedule removal and directory deletion.
+            exec 9>"$deploy_root/.pr-${{ github.event.number }}.deploy.lock"
+            flock 9
+            if [ ! -d "$deploy_root/pr-${{ github.event.number }}" ]; then
               exit 0
             fi
-            cd ~/deployments-wordpress/pr-${{ github.event.number }}
+            cd "$deploy_root/pr-${{ github.event.number }}"
             if [ -f manage-wp-cron.sh ]; then
               bash manage-wp-cron.sh remove
             fi
             docker-compose -p pr-${{ github.event.number }} down
-            cd ..
-            rm -rf pr-${{ github.event.number }}
+            cd "$deploy_root"
+            rm -rf "pr-${{ github.event.number }}"
