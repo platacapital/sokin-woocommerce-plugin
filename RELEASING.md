@@ -45,14 +45,14 @@ It reads the version from the `sokin-checkout.php` header, builds the notes from
 
 The Release workflow creates the release with the default `GITHUB_TOKEN`. GitHub deliberately suppresses downstream workflow runs for events created by that token, so `deploy-wporg.yml` and `deploy-release.yaml` do not auto-fire. `scripts/release.sh publish v$VERSION` triggers both manually using `gh workflow run`. They build the dist zip, attach it to the GitHub Release, push to `plugins.svn.wordpress.org`, and redeploy `demo.wordpress.sokin.com`.
 
-The published `v1.1.6` GitHub tag is the `sokin-pay` plugin already installed on some sites. This checkout is 1.1.7 and installs as `sokin-checkout`. For automated WordPress.org publishing after this rename merges, create the `v1.1.7` release from the updated source. Do not deploy the `v1.1.6` tag under the new slug.
+The published `v1.1.6` GitHub tag predates the rename from `sokin-pay` to `sokin-checkout`. The renamed 1.1.6 ZIP is a manual submission revision. For automated WordPress.org publishing after this rename merges, first create a new release from the updated source, then publish that new tag. Do not deploy the old tag under the new slug.
 
 ## Initial WordPress.org submission
 
 The first time you publish a plugin slug, WordPress.org's review queue requires a clean zip submitted manually before the SVN repo exists. Build it from the checkout that contains the `sokin-checkout` text domain, not from the `v1.1.6` tag:
 
 ```bash
-scripts/build-wporg-zip.sh "/tmp/sokin-checkout-1.1.7.zip"
+scripts/build-wporg-zip.sh "/tmp/sokin-checkout-1.1.6.zip"
 ```
 
 The archive's only top-level directory is `sokin-checkout/`, and the main file is `sokin-checkout/sokin-checkout.php`. The script refuses the zip when a gettext call, translation template, `block.json` / `package.json` textdomain, or the plugin header uses any domain other than `sokin-checkout`.
