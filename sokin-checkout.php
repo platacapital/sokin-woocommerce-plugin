@@ -50,6 +50,30 @@ if ( ! function_exists( 'platasokin_strip_legacy_plugins' ) ) {
 	}
 }
 
+if ( ! function_exists( 'platasokin_strip_legacy_network_plugins' ) ) {
+	/**
+	 * Drop legacy basenames from the network-active list.
+	 *
+	 * The list is left unchanged unless Sokin Checkout is network-active.
+	 * active_sitewide_plugins is a map of basename to timestamp, unlike
+	 * the site active_plugins list.
+	 *
+	 * @param mixed $plugins Network-active plugin map.
+	 * @return mixed
+	 */
+	function platasokin_strip_legacy_network_plugins( $plugins ) {
+		if ( ! is_array( $plugins ) || ! isset( $plugins[ plugin_basename( __FILE__ ) ] ) ) {
+			return $plugins;
+		}
+
+		foreach ( platasokin_legacy_plugin_basenames() as $basename ) {
+			unset( $plugins[ $basename ] );
+		}
+
+		return $plugins;
+	}
+}
+
 if ( ! function_exists( 'platasokin_deactivate_legacy_plugins' ) ) {
 	/**
 	 * Drop legacy basenames from the active plugin options.
@@ -125,6 +149,7 @@ if ( ! function_exists( 'platasokin_guard_legacy_plugin' ) ) {
 
 		add_filter( 'option_active_plugins', 'platasokin_strip_legacy_plugins' );
 		add_filter( 'pre_update_option_active_plugins', 'platasokin_strip_legacy_plugins' );
+		add_filter( 'pre_update_site_option_active_sitewide_plugins', 'platasokin_strip_legacy_network_plugins' );
 		add_action( 'admin_notices', 'platasokin_legacy_replaced_notice' );
 	}
 }
