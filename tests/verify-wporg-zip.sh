@@ -100,3 +100,24 @@ PHP
 bash "${repo_root}/scripts/build-wporg-zip.sh" --check "$method_call"
 echo "text-domain check ignores a method named translate"
 rm -rf "$method_call"
+
+dotted_domain="$(mktemp -d "${TMPDIR:-/tmp}/sokin-checkout-dotted-domain.XXXXXX")"
+mkdir -p "${dotted_domain}/languages"
+cat > "${dotted_domain}/sokin-checkout.php" <<'PHP'
+<?php
+/**
+ * Plugin Name: Dotted domain
+ * Text Domain: sokin-checkout
+ * Domain Path: /languages
+ */
+__( 'Hello', 'sokin-checkout' );
+PHP
+cat > "${dotted_domain}/checkout.js" <<'JS'
+window.wp.i18n.__( 'Hello', 'woocommerce' );
+JS
+if bash "${repo_root}/scripts/build-wporg-zip.sh" --check "$dotted_domain"; then
+  echo "Text-domain check ignored a wp.i18n call with the wrong domain." >&2
+  exit 1
+fi
+echo "text-domain check rejects a dotted wp.i18n call with the wrong domain"
+rm -rf "$dotted_domain"

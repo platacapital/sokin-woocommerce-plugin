@@ -156,13 +156,16 @@ def is_function_definition(text: str, name_start: int) -> bool:
 
 
 def is_non_gettext_name(text: str, name_start: int) -> bool:
-    """Skip property, method, and static calls that share a gettext name."""
+    """Skip method and static calls, but keep wp.i18n dotted calls."""
     if name_start <= 0:
         return False
-    previous = text[name_start - 1]
-    if previous in ".$":
+    if text[name_start - 1] == "$":
         return True
-    return text[max(0, name_start - 2) : name_start] in {"->", "::"}
+    if text[max(0, name_start - 2) : name_start] in {"->", "::"}:
+        return True
+    if text[name_start - 1] == ".":
+        return not text[max(0, name_start - 5) : name_start].endswith("i18n.")
+    return False
 
 
 def string_spans(text: str) -> list[tuple[int, int]]:
