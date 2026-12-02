@@ -70,9 +70,24 @@ if ( ! function_exists( 'platasokin_make_shared_writable' ) ) {
 	 * @param string $path File path.
 	 */
 	function platasokin_make_shared_writable( $path ) {
-		if ( is_file( $path ) ) {
-			chmod( $path, 0666 );
+		if ( ! is_file( $path ) ) {
+			return;
 		}
+
+		$mode = fileperms( $path );
+		if ( false !== $mode && ( $mode & 0666 ) === 0666 ) {
+			return;
+		}
+
+		if ( function_exists( 'posix_geteuid' ) ) {
+			$owner = fileowner( $path );
+			$euid  = posix_geteuid();
+			if ( false === $owner || ( $euid !== $owner && 0 !== $euid ) ) {
+				return;
+			}
+		}
+
+		chmod( $path, 0666 );
 	}
 }
 
@@ -140,7 +155,6 @@ if ( ! function_exists( 'platasokin_hold_legacy_plugin_file' ) ) {
 				$stub .= "/**\n * Plugin Name: Sokin Pay\n * Description: Paused while Sokin Checkout is active.\n * Version: 1.1.6\n */\n";
 				$stub .= "if ( ! defined( 'ABSPATH' ) ) {\n\texit;\n}\n";
 				file_put_contents( $real, $stub );
-				platasokin_make_shared_writable( $real );
 			}
 		}
 
