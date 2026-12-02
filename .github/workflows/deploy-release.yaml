@@ -77,6 +77,11 @@ jobs:
             WOOCOMMERCE_VERSION=${{ github.event_name == 'workflow_dispatch' && inputs.woocommerce_version || env.WOOCOMMERCE_VERSION }}
 
   deploy:
+    # Do not cancel an in-progress demo deploy. A killed SSH session can leave
+    # the host half-updated. queue stays at the default single pending run.
+    concurrency:
+      group: wordpress-demo
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     needs: [build]
     # id-token lets the Tailscale step join the tailnet via OIDC.
@@ -89,12 +94,15 @@ jobs:
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.release.tag_name }}
 
-      - name: Read docker-compose.deploy.yml
+      - name: Read deployment files
         id: compose_file
         uses: actions/github-script@v9
         with:
           script: |
             const fs = require('fs');
+            const hasHostCron = fs.existsSync('scripts/manage-wp-cron.sh');
+            core.setOutput('has_host_cron', hasHostCron);
+            core.setOutput('host_cron', hasHostCron ? fs.readFileSync('scripts/manage-wp-cron.sh', 'utf8') : '');
             const content = fs.readFileSync('docker-compose.deploy.yml', 'utf8');
             return content;
           result-encoding: string
@@ -115,9 +123,14 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
-            cd ~/deployments-wordpress
-            mkdir -p demo
-            cd demo
+            set -e
+            deploy_root=~/deployments-wordpress
+            mkdir -p "$deploy_root/demo"
+            # File writes, the schedule, and container replacement share this lock.
+            # The per-command crontab lock does not cover that whole sequence.
+            exec 9>"$deploy_root/.demo-deploy.lock"
+            flock 9
+            cd "$deploy_root/demo"
             cat > .env <<EOF
             ECR_REPO_URI=${{ secrets.ECR_URL }}
             IMAGE_TAG=${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.release.tag_name }}
@@ -136,4 +149,41 @@ jobs:
             cat > docker-compose.yml <<'EOF'
             ${{ steps.compose_file.outputs.result }}
             EOF
-            docker-compose down || true && docker-compose pull && docker-compose up -d --force-recreate
+            if [ '${{ steps.compose_file.outputs.has_host_cron }}' = true ]; then
+            cat > manage-wp-cron.sh.tmp <<'SOKIN_CRON_SCRIPT'
+            ${{ steps.compose_file.outputs.host_cron }}
+            SOKIN_CRON_SCRIPT
+              mv manage-wp-cron.sh.tmp manage-wp-cron.sh
+            fi
+            # tests/docker-entrypoint.sh sets DISABLE_WP_CRON only for this value.
+            wp_cron_disabled=1
+            compose_disables_wp_cron() {
+              if grep -Eq "^[[:space:]]*SOKIN_DISABLE_WP_CRON:[[:space:]]*\"${wp_cron_disabled}\"[[:space:]]*(#.*)?$" docker-compose.yml; then
+                return 0
+              fi
+              if grep -Eq "^[[:space:]]*SOKIN_DISABLE_WP_CRON:[[:space:]]*'${wp_cron_disabled}'[[:space:]]*(#.*)?$" docker-compose.yml; then
+                return 0
+              fi
+              if grep -Eq "^[[:space:]]*SOKIN_DISABLE_WP_CRON:[[:space:]]*${wp_cron_disabled}[[:space:]]*(#.*)?$" docker-compose.yml; then
+                return 0
+              fi
+              return 1
+            }
+            # Install before replacing containers so a stopped host scheduler
+            # leaves the previous containers running.
+            if compose_disables_wp_cron; then
+              if [ ! -f manage-wp-cron.sh ]; then
+                echo 'docker-compose.yml disables WP-Cron but manage-wp-cron.sh is not available.' >&2
+                exit 1
+              fi
+              bash manage-wp-cron.sh install
+            fi
+            docker-compose down || true
+            docker-compose pull
+            docker-compose up -d --force-recreate
+            # After startup, follow the compose file compose actually used.
+            if compose_disables_wp_cron; then
+              bash manage-wp-cron.sh install
+            elif [ -f manage-wp-cron.sh ]; then
+              bash manage-wp-cron.sh remove
+            fi
