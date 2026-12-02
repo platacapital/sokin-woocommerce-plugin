@@ -44,6 +44,17 @@ cat > "$fixture_dir/bin/systemctl" <<'SH'
 #!/usr/bin/env bash
 exit "${TEST_CRON_SERVICE_DOWN:-0}"
 SH
+# Pause the first flock in a cleanup tick so a redeploy can land first.
+# Unset TEST_FLOCK_GATE leaves every lock on the real flock.
+cat > "$fixture_dir/bin/flock" <<'SH'
+#!/usr/bin/env bash
+set -eu
+if [ -n "${TEST_FLOCK_GATE:-}" ] && [ ! -f "$TEST_FLOCK_GATE.used" ]; then
+  touch "$TEST_FLOCK_GATE.used" "$TEST_FLOCK_GATE.started"
+  while [ ! -f "$TEST_FLOCK_GATE" ]; do sleep 0.05; done
+fi
+exec /usr/bin/flock "$@"
+SH
 chmod +x "$fixture_dir/bin/"*
 for environment in demo pr-42; do
   cp "$repo_dir/scripts/manage-wp-cron.sh" "$deployments_dir/$environment/"
@@ -131,6 +142,53 @@ grep -Fxq '0 2 * * * /usr/local/bin/unrelated-job' "$TEST_CRONTAB"
 # The guard remains outside the deployment directory, so a later tick is a no-op.
 /bin/sh -c "$cron_command"
 grep -q ' # sokin-wp-cron:pr-42$' "$TEST_CRONTAB"
+grep -Fxq '0 2 * * * /usr/local/bin/unrelated-job' "$TEST_CRONTAB"
+
+# A tick that saw a missing directory must not delete a schedule installed
+# before its crontab rewrite.
+printf '0 2 * * * /usr/local/bin/unrelated-job\n' > "$TEST_CRONTAB"
+mkdir -p "$deployments_dir/demo"
+cp "$repo_dir/scripts/manage-wp-cron.sh" "$deployments_dir/demo/manage-wp-cron.sh"
+demo_script="$deployments_dir/demo/manage-wp-cron.sh"
+bash "$demo_script" install
+lib_script="$deployments_dir/.wp-cron/manage-wp-cron.sh"
+cron_gate="$fixture_dir/cleanup-gate"
+rm -rf "$deployments_dir/demo"
+TEST_FLOCK_GATE="$cron_gate" bash "$lib_script" supervise demo "$fixture_dir/bin/docker-compose" &
+cleanup_pid=$!
+timeout 10 bash -s -- "$cron_gate" <<'SH'
+while [ ! -f "$1.started" ]; do sleep 0.05; done
+SH
+mkdir -p "$deployments_dir/demo"
+cp "$repo_dir/scripts/manage-wp-cron.sh" "$deployments_dir/demo/manage-wp-cron.sh"
+bash "$deployments_dir/demo/manage-wp-cron.sh" install
+cp "$TEST_CRONTAB" "$fixture_dir/fresh-schedule"
+touch "$cron_gate"
+wait "$cleanup_pid"
+if ! cmp -s "$fixture_dir/fresh-schedule" "$TEST_CRONTAB"; then
+  echo 'Expected a redeployed schedule to survive a stale cleanup tick.' >&2
+  exit 1
+fi
+grep -q ' # sokin-wp-cron:demo$' "$TEST_CRONTAB"
+grep -Fxq '0 2 * * * /usr/local/bin/unrelated-job' "$TEST_CRONTAB"
+
+# Cleanup skips itself while a deploy holds the per-PR lock, then removes the
+# entry once that lock is free and the directory is still gone.
+mkdir -p "$deployments_dir/pr-42"
+cp "$repo_dir/scripts/manage-wp-cron.sh" "$deployments_dir/pr-42/manage-wp-cron.sh"
+bash "$deployments_dir/pr-42/manage-wp-cron.sh" install
+exec 7>"$deployments_dir/.pr-42.deploy.lock"
+flock 7
+rm -rf "$deployments_dir/pr-42"
+bash "$lib_script" supervise pr-42 "$fixture_dir/bin/docker-compose"
+grep -q ' # sokin-wp-cron:pr-42$' "$TEST_CRONTAB"
+exec 7>&-
+bash "$lib_script" supervise pr-42 "$fixture_dir/bin/docker-compose"
+if grep -q ' # sokin-wp-cron:pr-42$' "$TEST_CRONTAB"; then
+  echo 'Expected cleanup to remove the PR schedule once its deploy lock was free.' >&2
+  exit 1
+fi
+grep -q ' # sokin-wp-cron:demo$' "$TEST_CRONTAB"
 grep -Fxq '0 2 * * * /usr/local/bin/unrelated-job' "$TEST_CRONTAB"
 
 echo 'PASS: cron installation, concurrent deployment, execution, locking, and teardown'

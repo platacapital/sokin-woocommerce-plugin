@@ -17,16 +17,11 @@ require_scheduler_tools() {
   done
 }
 
-# Replace this deployment's crontab line. Other environments and unrelated jobs stay.
-rewrite_crontab() {
-  local lock_path="$1"
-  local drop_marker="$2"
-  local add_entry="${3:-}"
+# Caller holds the shared crontab lock. Other environments and unrelated jobs stay.
+apply_crontab_edit() {
+  local drop_marker="$1"
+  local add_entry="${2:-}"
   local existing_cron line
-  require_scheduler_tools
-  # All environments share this user's crontab. Serialize their read/update/write.
-  exec 9>"$lock_path"
-  flock 9
   if existing_cron="$(LC_ALL=C crontab -l 2>&1)"; then
     :
   elif [[ "$existing_cron" == "no crontab for "* ]]; then
@@ -47,6 +42,55 @@ rewrite_crontab() {
       printf '%s\n' "$add_entry"
     fi
   } | crontab -
+}
+
+# Replace this deployment's crontab line.
+rewrite_crontab() {
+  local lock_path="$1"
+  local drop_marker="$2"
+  local add_entry="${3:-}"
+  require_scheduler_tools
+  # All environments share this user's crontab. Serialize their read/update/write.
+  exec {crontab_lock_fd}>"$lock_path"
+  flock "$crontab_lock_fd"
+  apply_crontab_edit "$drop_marker" "$add_entry"
+}
+
+# Same files the deploy and teardown SSH scripts lock for the whole remote script.
+deployment_lock_path() {
+  local deployments_root="$1"
+  local env_name="$2"
+  case "$env_name" in
+    pr-*) printf '%s\n' "$deployments_root/.$env_name.deploy.lock" ;;
+    demo) printf '%s\n' "$deployments_root/.demo-deploy.lock" ;;
+    *) printf '%s\n' "" ;;
+  esac
+}
+
+# Remove the schedule only when the deployment is still gone.
+# The directory check shares the crontab lock with install, so a redeploy
+# cannot publish a new entry between the decision and the rewrite.
+forget_if_deployment_missing() {
+  local deployments_root="$1"
+  local env_name="$2"
+  local target_dir="$3"
+  local target_script="$4"
+  local drop_marker="$5"
+  local deploy_lock
+  require_scheduler_tools
+  deploy_lock="$(deployment_lock_path "$deployments_root" "$env_name")"
+  if [ -n "$deploy_lock" ]; then
+    # Deploy holds this across file writes and the schedule update. Skipping
+    # leaves that in-progress schedule alone; a later tick can clean up.
+    exec {deploy_lock_fd}>"$deploy_lock"
+    flock -n "$deploy_lock_fd" || exit 0
+  fi
+  exec {crontab_lock_fd}>"$deployments_root/.wp-crontab.lock"
+  flock "$crontab_lock_fd"
+  if [ -d "$target_dir" ] && [ -f "$target_script" ]; then
+    exit 0
+  fi
+  apply_crontab_edit "$drop_marker"
 }
 
 case "${1:-}" in
@@ -71,7 +115,7 @@ case "${1:-}" in
     if [ -d "$target_dir" ] && [ -f "$target_script" ]; then
       exec /bin/bash "$target_script" run "$compose_bin" >> "$target_dir/wp-cron.log" 2>&1
     fi
-    rewrite_crontab "$deployments_root/.wp-crontab.lock" "$target_marker"
+    forget_if_deployment_missing "$deployments_root" "$env_name" "$target_dir" "$target_script" "$target_marker"
     exit 0
     ;;
   install|remove) ;;
