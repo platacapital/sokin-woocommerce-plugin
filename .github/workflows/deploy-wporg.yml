@@ -22,7 +22,7 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false }}
     runs-on: ubuntu-latest
     env:
-      PLUGIN_SLUG: sokin-pay
+      PLUGIN_SLUG: sokin-checkout
     steps:
       - name: Resolve release tag and body
         id: release
@@ -68,17 +68,16 @@ jobs:
           B64=$(printf '%s' "$RELEASE_BODY" | base64 | tr -d '\n')
           node scripts/bump-wp-version.mjs "$VERSION" "$B64"
 
-      - name: Build distributable
-        run: |
-          rsync -rc --delete --exclude-from='.distignore' ./ ./dist/
-
-      - name: Create release archive
+      - name: Build submission archive
         env:
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
-          cd dist
-          zip -r "../${PLUGIN_SLUG}-${RELEASE_TAG}.zip" . -x '*.DS_Store'
+          scripts/build-wporg-zip.sh "${GITHUB_WORKSPACE}/${PLUGIN_SLUG}-${RELEASE_TAG}.zip"
           echo "ARCHIVE_NAME=${PLUGIN_SLUG}-${RELEASE_TAG}.zip" >> "$GITHUB_ENV"
+          rm -rf dist
+          mkdir -p dist
+          unzip -q "${PLUGIN_SLUG}-${RELEASE_TAG}.zip" -d "${RUNNER_TEMP}/sokin-plugin-zip"
+          rsync -a "${RUNNER_TEMP}/sokin-plugin-zip/${PLUGIN_SLUG}/" dist/
 
       - name: Upload archive to GitHub release
         env:
