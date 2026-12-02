@@ -98,7 +98,7 @@ final class GatewayLogWarningTest extends Platasokin_TestCase {
 		platasokin_gateway_log_warning( 'Sokin Pay: something happened' );
 
 		$this->assertSame( array(), Platasokin_Test_Env::$logger->warnings );
-		$this->assertStringContainsString( 'Sokin Pay WARNING: Sokin Pay: something happened', $this->errorLogContents() );
+		$this->assertStringContainsString( 'Sokin Checkout WARNING: Sokin Pay: something happened', $this->errorLogContents() );
 	}
 
 	public function test_falls_back_when_uploads_basedir_is_not_writable() {
@@ -107,7 +107,7 @@ final class GatewayLogWarningTest extends Platasokin_TestCase {
 		platasokin_gateway_log_warning( 'Sokin Pay: something happened' );
 
 		$this->assertSame( array(), Platasokin_Test_Env::$logger->warnings );
-		$this->assertStringContainsString( 'Sokin Pay WARNING: Sokin Pay: something happened', $this->errorLogContents() );
+		$this->assertStringContainsString( 'Sokin Checkout WARNING: Sokin Pay: something happened', $this->errorLogContents() );
 	}
 
 	public function test_falls_back_when_uploads_basedir_does_not_exist() {
@@ -116,7 +116,7 @@ final class GatewayLogWarningTest extends Platasokin_TestCase {
 		platasokin_gateway_log_warning( 'Sokin Pay: something happened' );
 
 		$this->assertSame( array(), Platasokin_Test_Env::$logger->warnings );
-		$this->assertStringContainsString( 'Sokin Pay WARNING', $this->errorLogContents() );
+		$this->assertStringContainsString( 'Sokin Checkout WARNING', $this->errorLogContents() );
 	}
 
 	public function test_falls_back_when_uploads_basedir_is_empty() {
@@ -125,7 +125,7 @@ final class GatewayLogWarningTest extends Platasokin_TestCase {
 		platasokin_gateway_log_warning( 'Sokin Pay: something happened' );
 
 		$this->assertSame( array(), Platasokin_Test_Env::$logger->warnings );
-		$this->assertStringContainsString( 'Sokin Pay WARNING', $this->errorLogContents() );
+		$this->assertStringContainsString( 'Sokin Checkout WARNING', $this->errorLogContents() );
 	}
 
 	/*
