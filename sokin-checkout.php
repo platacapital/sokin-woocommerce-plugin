@@ -21,23 +21,200 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-if ( ! function_exists( 'platasokin_duplicate_plugin_notice' ) ) {
+if ( ! function_exists( 'platasokin_legacy_plugin_basenames' ) ) {
 	/**
-	 * Explain why this copy did not load.
+	 * Plugin basenames of the pre-rename install.
+	 *
+	 * Those files declare the same globals with no function_exists() guard.
+	 *
+	 * @return string[]
 	 */
-	function platasokin_duplicate_plugin_notice() {
-		if ( ! current_user_can( 'activate_plugins' ) ) {
+	function platasokin_legacy_plugin_basenames() {
+		return array( 'sokin-pay/sokin-pay.php' );
+	}
+}
+
+if ( ! function_exists( 'platasokin_legacy_hold_marker' ) ) {
+	/**
+	 * Marker written into the paused legacy file.
+	 *
+	 * @return string
+	 */
+	function platasokin_legacy_hold_marker() {
+		return 'sokin-checkout-legacy-hold';
+	}
+}
+
+if ( ! function_exists( 'platasokin_strip_legacy_plugins' ) ) {
+	/**
+	 * Remove legacy basenames from an active_plugins list.
+	 *
+	 * @param mixed $plugins Active plugin list.
+	 * @return mixed
+	 */
+	function platasokin_strip_legacy_plugins( $plugins ) {
+		if ( ! is_array( $plugins ) ) {
+			return $plugins;
+		}
+
+		return array_values( array_diff( $plugins, platasokin_legacy_plugin_basenames() ) );
+	}
+}
+
+if ( ! function_exists( 'platasokin_hold_legacy_plugin_file' ) ) {
+	/**
+	 * Pause one legacy main file until shutdown.
+	 *
+	 * WordPress includes active plugins from a list captured before any plugin
+	 * runs, and activate_plugin() includes the file before the activate hook.
+	 * Pausing the file is what stops the redeclare in both of those orders.
+	 *
+	 * @param string $basename Plugin basename.
+	 */
+	function platasokin_hold_legacy_plugin_file( $basename ) {
+		$real = wp_normalize_path( WP_PLUGIN_DIR . '/' . $basename );
+		$held = $real . '.sokin-checkout-held';
+
+		if ( ! is_file( $real ) || file_exists( $held ) || ! is_writable( $real ) || ! is_writable( dirname( $real ) ) ) {
 			return;
 		}
 
-		echo '<div class="notice notice-error"><p>';
-		echo esc_html__( 'Sokin Checkout was not loaded because another Sokin payment plugin is already active. Deactivate the older Sokin Pay folder, then activate Sokin Checkout.', 'sokin-checkout' );
+		$contents = file_get_contents( $real, false, null, 0, 400 );
+		if ( is_string( $contents ) && false !== strpos( $contents, platasokin_legacy_hold_marker() ) ) {
+			return;
+		}
+
+		if ( ! rename( $real, $held ) ) {
+			return;
+		}
+
+		$stub  = "<?php\n// " . platasokin_legacy_hold_marker() . "\n";
+		$stub .= "/**\n * Plugin Name: Sokin Pay\n * Description: Paused while Sokin Checkout is active.\n * Version: 1.1.6\n */\n";
+		$stub .= "if ( ! defined( 'ABSPATH' ) ) {\n\texit;\n}\n";
+		file_put_contents( $real, $stub );
+		register_shutdown_function( 'platasokin_restore_legacy_plugin_file', $real, $held );
+	}
+}
+
+if ( ! function_exists( 'platasokin_restore_legacy_plugin_file' ) ) {
+	/**
+	 * Put a paused legacy file back after the request.
+	 *
+	 * @param string $real Original path.
+	 * @param string $held Backup path.
+	 */
+	function platasokin_restore_legacy_plugin_file( $real, $held ) {
+		if ( ! is_file( $held ) ) {
+			return;
+		}
+
+		if ( is_file( $real ) ) {
+			unlink( $real );
+		}
+
+		rename( $held, $real );
+	}
+}
+
+if ( ! function_exists( 'platasokin_deactivate_legacy_plugins' ) ) {
+	/**
+	 * Drop legacy basenames from the active plugin options.
+	 *
+	 * @return bool Whether a legacy plugin was removed.
+	 */
+	function platasokin_deactivate_legacy_plugins() {
+		$legacy  = platasokin_legacy_plugin_basenames();
+		$active  = get_option( 'active_plugins', array() );
+		$removed = false;
+
+		if ( ! is_array( $active ) ) {
+			$active = array();
+		}
+
+		$remaining = array_values( array_diff( $active, $legacy ) );
+		if ( count( $remaining ) !== count( $active ) ) {
+			update_option( 'active_plugins', $remaining );
+			$removed = true;
+		}
+
+		if ( is_multisite() ) {
+			$network = get_site_option( 'active_sitewide_plugins', array() );
+			if ( is_array( $network ) ) {
+				$changed = false;
+				foreach ( $legacy as $basename ) {
+					if ( isset( $network[ $basename ] ) ) {
+						unset( $network[ $basename ] );
+						$changed = true;
+					}
+				}
+				if ( $changed ) {
+					update_site_option( 'active_sitewide_plugins', $network );
+					$removed = true;
+				}
+			}
+		}
+
+		return $removed;
+	}
+}
+
+if ( ! function_exists( 'platasokin_notice_on_legacy_activation' ) ) {
+	/**
+	 * Record an attempt to activate the legacy plugin.
+	 *
+	 * @param string $plugin Plugin basename.
+	 */
+	function platasokin_notice_on_legacy_activation( $plugin ) {
+		if ( in_array( $plugin, platasokin_legacy_plugin_basenames(), true ) ) {
+			set_transient( 'sokin_checkout_legacy_deactivated', '1', DAY_IN_SECONDS );
+		}
+	}
+}
+
+if ( ! function_exists( 'platasokin_legacy_replaced_notice' ) ) {
+	/**
+	 * Explain that the older plugin was deactivated.
+	 */
+	function platasokin_legacy_replaced_notice() {
+		if ( ! get_transient( 'sokin_checkout_legacy_deactivated' ) || ! current_user_can( 'activate_plugins' ) ) {
+			return;
+		}
+
+		echo '<div class="notice notice-warning is-dismissible"><p>';
+		echo esc_html__( 'Sokin Pay was deactivated because Sokin Checkout replaces it. Saved payment settings are unchanged.', 'sokin-checkout' );
 		echo '</p></div>';
 	}
 }
 
+if ( ! function_exists( 'platasokin_guard_legacy_plugin' ) ) {
+	/**
+	 * Keep the legacy plugin from loading beside Sokin Checkout.
+	 */
+	function platasokin_guard_legacy_plugin() {
+		static $done = false;
+		if ( $done ) {
+			return;
+		}
+		$done = true;
+
+		foreach ( platasokin_legacy_plugin_basenames() as $basename ) {
+			platasokin_hold_legacy_plugin_file( $basename );
+		}
+
+		if ( platasokin_deactivate_legacy_plugins() ) {
+			set_transient( 'sokin_checkout_legacy_deactivated', '1', DAY_IN_SECONDS );
+		}
+
+		add_filter( 'option_active_plugins', 'platasokin_strip_legacy_plugins' );
+		add_filter( 'pre_update_option_active_plugins', 'platasokin_strip_legacy_plugins' );
+		add_action( 'activate_plugin', 'platasokin_notice_on_legacy_activation' );
+		add_action( 'admin_notices', 'platasokin_legacy_replaced_notice' );
+	}
+}
+
+platasokin_guard_legacy_plugin();
+
 if ( defined( 'PLATASOKIN_VERSION' ) ) {
-	add_action( 'admin_notices', 'platasokin_duplicate_plugin_notice' );
 	return;
 }
 

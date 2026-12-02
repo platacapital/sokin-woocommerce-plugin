@@ -153,7 +153,7 @@ try {
 	platasokin_assert_checkout_identity( $stored_service_urls === get_option( $settings_option ), 'A rejected URL does not save the other submitted production settings' );
 
 	include WP_PLUGIN_DIR . '/sokin-checkout/sokin-checkout.php';
-	platasokin_assert_checkout_identity( function_exists( 'platasokin_duplicate_plugin_notice' ), 'A second load of Sokin Checkout does not redeclare its functions' );
+	platasokin_assert_checkout_identity( function_exists( 'platasokin_legacy_replaced_notice' ), 'A second load of Sokin Checkout does not redeclare its functions' );
 } finally {
 	update_option( $settings_option, $settings_before_url_save );
 }
