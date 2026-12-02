@@ -4,6 +4,10 @@ set -euo pipefail
 entrypoint_path="${1:-tests/docker-entrypoint.sh}"
 
 legacy_plugin_files=(
+  "sokin-pay.php"
+  "languages/sokin-pay.pot"
+  "languages/sokin-pay.po"
+  "languages/woo-cpay.pot"
   "includes/class_woo_cpay_loader.php"
   "includes/class_woo_cpay_woo_functions.php"
 )
