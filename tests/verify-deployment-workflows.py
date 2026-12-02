@@ -247,7 +247,7 @@ class DeploymentWorkflows(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(self.commands.read_text().splitlines(), [
             "cron install", "compose down", "compose pull", "compose up -d --force-recreate",
-            "cron remove", "compose -p pr-58 down",
+            "compose -p pr-58 down", "cron remove",
         ])
         self.assertFalse((self.host / "pr-58").exists())
 
@@ -259,7 +259,7 @@ class DeploymentWorkflows(unittest.TestCase):
         deployment.mkdir()
         (deployment / "manage-wp-cron.sh").write_text('#!/bin/sh\nprintf "cron %s\\n" "$1" >> "$TEST_COMMANDS"\n')
         self.run_host_script(script, {"github.event.number": "58"})
-        self.assertEqual(self.commands.read_text().splitlines(), ["cron remove", "compose -p pr-58 down"])
+        self.assertEqual(self.commands.read_text().splitlines(), ["compose -p pr-58 down", "cron remove"])
         self.assertFalse(deployment.exists())
 
 

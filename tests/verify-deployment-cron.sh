@@ -76,6 +76,8 @@ wait "$demo_install" "$pr_install"
 [ "$(grep -c 'sokin-wp-cron:' "$TEST_CRONTAB")" = 2 ]
 grep -Fxq '0 2 * * * /usr/local/bin/unrelated-job' "$TEST_CRONTAB"
 grep -q '^\* \* \* \* \* .* # sokin-wp-cron:demo$' "$TEST_CRONTAB"
+grep -q '/.wp-cron/demo/manage-wp-cron.sh' "$TEST_CRONTAB"
+grep -q '/.wp-cron/pr-42/manage-wp-cron.sh' "$TEST_CRONTAB"
 
 # Execute the actual generated cron command, including path quoting and logging.
 cron_command="$(sed -n 's/^\* \* \* \* \* //p' "$TEST_CRONTAB" | grep ' # sokin-wp-cron:demo$')"
@@ -139,10 +141,9 @@ if grep -q ' # sokin-wp-cron:demo$' "$TEST_CRONTAB"; then
 fi
 grep -q ' # sokin-wp-cron:pr-42$' "$TEST_CRONTAB"
 grep -Fxq '0 2 * * * /usr/local/bin/unrelated-job' "$TEST_CRONTAB"
-# The guard remains outside the deployment directory, so a later tick is a no-op.
-/bin/sh -c "$cron_command"
-grep -q ' # sokin-wp-cron:pr-42$' "$TEST_CRONTAB"
-grep -Fxq '0 2 * * * /usr/local/bin/unrelated-job' "$TEST_CRONTAB"
+# That environment's supervisor is removed with its schedule. The other remains.
+[ ! -e "$deployments_dir/.wp-cron/demo" ]
+[ -f "$deployments_dir/.wp-cron/pr-42/manage-wp-cron.sh" ]
 
 # A tick that saw a missing directory must not delete a schedule installed
 # before its crontab rewrite.
@@ -151,7 +152,7 @@ mkdir -p "$deployments_dir/demo"
 cp "$repo_dir/scripts/manage-wp-cron.sh" "$deployments_dir/demo/manage-wp-cron.sh"
 demo_script="$deployments_dir/demo/manage-wp-cron.sh"
 bash "$demo_script" install
-lib_script="$deployments_dir/.wp-cron/manage-wp-cron.sh"
+lib_script="$deployments_dir/.wp-cron/demo/manage-wp-cron.sh"
 cron_gate="$fixture_dir/cleanup-gate"
 rm -rf "$deployments_dir/demo"
 TEST_FLOCK_GATE="$cron_gate" bash "$lib_script" supervise demo "$fixture_dir/bin/docker-compose" &
@@ -177,13 +178,14 @@ grep -Fxq '0 2 * * * /usr/local/bin/unrelated-job' "$TEST_CRONTAB"
 mkdir -p "$deployments_dir/pr-42"
 cp "$repo_dir/scripts/manage-wp-cron.sh" "$deployments_dir/pr-42/manage-wp-cron.sh"
 bash "$deployments_dir/pr-42/manage-wp-cron.sh" install
+pr_lib="$deployments_dir/.wp-cron/pr-42/manage-wp-cron.sh"
 exec 7>"$deployments_dir/.pr-42.deploy.lock"
 flock 7
 rm -rf "$deployments_dir/pr-42"
-bash "$lib_script" supervise pr-42 "$fixture_dir/bin/docker-compose"
+bash "$pr_lib" supervise pr-42 "$fixture_dir/bin/docker-compose"
 grep -q ' # sokin-wp-cron:pr-42$' "$TEST_CRONTAB"
 exec 7>&-
-bash "$lib_script" supervise pr-42 "$fixture_dir/bin/docker-compose"
+bash "$pr_lib" supervise pr-42 "$fixture_dir/bin/docker-compose"
 if grep -q ' # sokin-wp-cron:pr-42$' "$TEST_CRONTAB"; then
   echo 'Expected cleanup to remove the PR schedule once its deploy lock was free.' >&2
   exit 1

@@ -158,13 +158,13 @@ jobs:
             # tests/docker-entrypoint.sh sets DISABLE_WP_CRON only for this value.
             wp_cron_disabled=1
             compose_disables_wp_cron() {
-              if grep -Eq "^[[:space:]]*SOKIN_DISABLE_WP_CRON:[[:space:]]*\"${wp_cron_disabled}\"[[:space:]]*$" docker-compose.yml; then
+              if grep -Eq "^[[:space:]]*SOKIN_DISABLE_WP_CRON:[[:space:]]*\"${wp_cron_disabled}\"[[:space:]]*(#.*)?$" docker-compose.yml; then
                 return 0
               fi
-              if grep -Eq "^[[:space:]]*SOKIN_DISABLE_WP_CRON:[[:space:]]*'${wp_cron_disabled}'[[:space:]]*$" docker-compose.yml; then
+              if grep -Eq "^[[:space:]]*SOKIN_DISABLE_WP_CRON:[[:space:]]*'${wp_cron_disabled}'[[:space:]]*(#.*)?$" docker-compose.yml; then
                 return 0
               fi
-              if grep -Eq "^[[:space:]]*SOKIN_DISABLE_WP_CRON:[[:space:]]*${wp_cron_disabled}[[:space:]]*$" docker-compose.yml; then
+              if grep -Eq "^[[:space:]]*SOKIN_DISABLE_WP_CRON:[[:space:]]*${wp_cron_disabled}[[:space:]]*(#.*)?$" docker-compose.yml; then
                 return 0
               fi
               return 1

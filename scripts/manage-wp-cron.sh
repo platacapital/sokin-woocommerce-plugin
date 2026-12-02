@@ -21,13 +21,22 @@ require_scheduler_tools() {
 apply_crontab_edit() {
   local drop_marker="$1"
   local add_entry="${2:-}"
-  local existing_cron line
-  if existing_cron="$(LC_ALL=C crontab -l 2>&1)"; then
+  local existing_cron line cron_status cron_err err_file
+  # Keep diagnostics off the crontab itself. A successful listing can still
+  # write to stderr, and that text must not be installed as cron lines.
+  err_file="$(mktemp)"
+  set +e
+  existing_cron="$(LC_ALL=C crontab -l 2>"$err_file")"
+  cron_status=$?
+  set -e
+  cron_err="$(cat -- "$err_file")"
+  rm -f -- "$err_file"
+  if [ "$cron_status" -eq 0 ]; then
     :
-  elif [[ "$existing_cron" == "no crontab for "* ]]; then
+  elif [[ "$cron_err" == "no crontab for "* ]]; then
     existing_cron=""
   else
-    printf '%s\n' "$existing_cron" >&2
+    printf '%s\n' "$cron_err" >&2
     exit 1
   fi
   {
@@ -54,6 +63,19 @@ rewrite_crontab() {
   exec {crontab_lock_fd}>"$lock_path"
   flock "$crontab_lock_fd"
   apply_crontab_edit "$drop_marker" "$add_entry"
+}
+
+# <root>/.wp-cron/<env>/ holds that environment's supervisor. A copy inside
+# <root>/<env>/ is the deployment itself, so its parent is the root.
+deployments_root_for_script() {
+  local script_dir="$1"
+  local parent
+  parent="$(dirname -- "$script_dir")"
+  if [ "$(basename -- "$parent")" = ".wp-cron" ]; then
+    dirname -- "$parent"
+  else
+    printf '%s\n' "$parent"
+  fi
 }
 
 # Same files the deploy and teardown SSH scripts lock for the whole remote script.
@@ -91,6 +113,11 @@ forget_if_deployment_missing() {
     exit 0
   fi
   apply_crontab_edit "$drop_marker"
+  # The supervisor is no longer referenced. Remove only this environment's copy.
+  case "$env_name" in
+    *[!A-Za-z0-9._-]*|"") exit 1 ;;
+  esac
+  rm -rf -- "$deployments_root/.wp-cron/$env_name"
 }
 
 case "${1:-}" in
@@ -105,10 +132,9 @@ case "${1:-}" in
   supervise)
     env_name="${2:?Missing deployment name}"
     compose_bin="${3:?Missing Compose executable}"
-    # Cron runs the copy in <deployments>/.wp-cron, so the parent of that copy
-    # is the deployments directory. dirname is also correct if supervise is
-    # started from inside a deployment directory.
-    deployments_root="$(dirname -- "$deploy_dir")"
+    # The supervisor lives in <root>/.wp-cron/<env>/. A script beside
+    # docker-compose.yml lives in <root>/<env>/ instead.
+    deployments_root="$(deployments_root_for_script "$deploy_dir")"
     target_dir="$deployments_root/$env_name"
     target_script="$target_dir/manage-wp-cron.sh"
     target_marker="# sokin-wp-cron:$env_name"
@@ -132,7 +158,9 @@ if [ "$1" = install ]; then
   compose_path="$(command -v docker-compose)"
   env_name="$(basename -- "$deploy_dir")"
   # Quote paths for cron's /bin/sh, including deployment paths with spaces.
-  lib_dir="$(dirname -- "$deploy_dir")/.wp-cron"
+  # One supervisor per environment, outside the deployment directory, so a PR
+  # checkout cannot replace the demo supervisor or another PR's supervisor.
+  lib_dir="$(dirname -- "$deploy_dir")/.wp-cron/$env_name"
   mkdir -p "$lib_dir"
   tmp_script="$lib_dir/manage-wp-cron.sh.tmp.$$"
   cp -- "$script_path" "$tmp_script"
