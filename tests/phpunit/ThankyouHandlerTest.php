@@ -45,7 +45,7 @@ final class ThankyouHandlerTest extends Platasokin_TestCase {
 
 		$warnings = Platasokin_Test_Env::$logger->warnings;
 		$this->assertCount( 1, $warnings );
-		$this->assertSame( 'Sokin Pay: Unauthorized order access attempt', $warnings[0]['message'] );
+		$this->assertSame( 'Sokin Checkout: Unauthorized order access attempt', $warnings[0]['message'] );
 		$this->assertSame( self::ORDER_ID, $warnings[0]['context']['order_id'] );
 		$this->assertSame( 9, $warnings[0]['context']['current_user_id'] );
 		$this->assertSame( 7, $warnings[0]['context']['order_customer_id'] );
@@ -122,7 +122,7 @@ final class ThankyouHandlerTest extends Platasokin_TestCase {
 
 		$warnings = Platasokin_Test_Env::$logger->warnings;
 		$this->assertCount( 1, $warnings );
-		$this->assertSame( 'Sokin Pay: Sokin order id empty', $warnings[0]['message'] );
+		$this->assertSame( 'Sokin Checkout: Sokin order id empty', $warnings[0]['message'] );
 		$this->assertSame( self::ORDER_ID, $warnings[0]['context']['order_id'] );
 		$this->assertSame( 'platasokin-gateway', $warnings[0]['context']['source'] );
 
@@ -140,7 +140,7 @@ final class ThankyouHandlerTest extends Platasokin_TestCase {
 
 		$this->runHandler();
 
-		$this->assertSame( 'Sokin Pay: Sokin order id empty', Platasokin_Test_Env::$logger->warnings[0]['message'] );
+		$this->assertSame( 'Sokin Checkout: Sokin order id empty', Platasokin_Test_Env::$logger->warnings[0]['message'] );
 		$this->assertSame( array(), Platasokin_Test_Env::$remote_get_calls );
 		$this->assertOrderUntouched( $order );
 	}
@@ -174,7 +174,7 @@ final class ThankyouHandlerTest extends Platasokin_TestCase {
 
 		$warnings = Platasokin_Test_Env::$logger->warnings;
 		$this->assertCount( 1, $warnings );
-		$this->assertSame( 'Sokin Pay: payment gateway not found', $warnings[0]['message'] );
+		$this->assertSame( 'Sokin Checkout: payment gateway not found', $warnings[0]['message'] );
 		$this->assertSame( 'sokinpay_gateway', $warnings[0]['context']['payment_gateway_id'] );
 
 		$this->assertSame( array(), Platasokin_Test_Env::$remote_get_calls );
@@ -187,7 +187,7 @@ final class ThankyouHandlerTest extends Platasokin_TestCase {
 
 		$this->runHandler();
 
-		$this->assertSame( 'Sokin Pay: payment gateway not found', Platasokin_Test_Env::$logger->warnings[0]['message'] );
+		$this->assertSame( 'Sokin Checkout: payment gateway not found', Platasokin_Test_Env::$logger->warnings[0]['message'] );
 		$this->assertOrderUntouched( $order );
 	}
 
