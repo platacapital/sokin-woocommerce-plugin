@@ -61,6 +61,21 @@ if ( ! function_exists( 'platasokin_strip_legacy_plugins' ) ) {
 	}
 }
 
+if ( ! function_exists( 'platasokin_make_shared_writable' ) ) {
+	/**
+	 * Let every account that runs WordPress reopen a guard file.
+	 *
+	 * WP-CLI often runs as root and would otherwise leave a root-owned lock.
+	 *
+	 * @param string $path File path.
+	 */
+	function platasokin_make_shared_writable( $path ) {
+		if ( is_file( $path ) ) {
+			chmod( $path, 0666 );
+		}
+	}
+}
+
 if ( ! function_exists( 'platasokin_legacy_process_is_running' ) ) {
 	/**
 	 * Whether a process id still exists.
@@ -115,6 +130,7 @@ if ( ! function_exists( 'platasokin_hold_legacy_plugin_file' ) ) {
 			}
 			return;
 		}
+		platasokin_make_shared_writable( $lock_path );
 
 		$contents = is_file( $real ) ? file_get_contents( $real, false, null, 0, 400 ) : '';
 		$is_stub  = is_string( $contents ) && false !== strpos( $contents, platasokin_legacy_hold_marker() );
@@ -124,6 +140,7 @@ if ( ! function_exists( 'platasokin_hold_legacy_plugin_file' ) ) {
 				$stub .= "/**\n * Plugin Name: Sokin Pay\n * Description: Paused while Sokin Checkout is active.\n * Version: 1.1.6\n */\n";
 				$stub .= "if ( ! defined( 'ABSPATH' ) ) {\n\texit;\n}\n";
 				file_put_contents( $real, $stub );
+				platasokin_make_shared_writable( $real );
 			}
 		}
 
@@ -143,6 +160,7 @@ if ( ! function_exists( 'platasokin_hold_legacy_plugin_file' ) ) {
 		);
 		$holders[] = getmypid();
 		file_put_contents( $count_path, wp_json_encode( array_values( array_unique( $holders ) ) ) );
+		platasokin_make_shared_writable( $count_path );
 		flock( $lock, LOCK_UN );
 		fclose( $lock );
 
@@ -167,6 +185,7 @@ if ( ! function_exists( 'platasokin_restore_legacy_plugin_file' ) ) {
 			}
 			return;
 		}
+		platasokin_make_shared_writable( $lock_path );
 
 		$holders = array();
 		if ( is_file( $count_path ) ) {
@@ -197,6 +216,7 @@ if ( ! function_exists( 'platasokin_restore_legacy_plugin_file' ) ) {
 			}
 		} else {
 			file_put_contents( $count_path, wp_json_encode( $holders ) );
+			platasokin_make_shared_writable( $count_path );
 		}
 
 		flock( $lock, LOCK_UN );
