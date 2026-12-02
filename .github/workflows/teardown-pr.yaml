@@ -10,6 +10,10 @@ permissions:
 
 jobs:
   teardown:
+    concurrency:
+      group: wordpress-pr-${{ github.event.number }}
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     environment:
       name: pr-deploy
@@ -21,7 +25,22 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
-            cd ~/deployments-wordpress/pr-${{ github.event.number }}
+            set -e
+            deploy_root=~/deployments-wordpress
+            mkdir -p "$deploy_root"
+            # Same lock as deploy, held for schedule removal and directory deletion.
+            exec 9>"$deploy_root/.pr-${{ github.event.number }}.deploy.lock"
+            flock 9
+            if [ ! -d "$deploy_root/pr-${{ github.event.number }}" ]; then
+              exit 0
+            fi
+            cd "$deploy_root/pr-${{ github.event.number }}"
+            # Stop containers before dropping the schedule. A failed compose
+            # down must leave the host cron in place. A failed removal still
+            # deletes the directory so the next tick can drop the stale entry.
             docker-compose -p pr-${{ github.event.number }} down
-            cd ..
-            rm -rf pr-${{ github.event.number }}
+            if [ -f manage-wp-cron.sh ]; then
+              bash manage-wp-cron.sh remove || echo 'Warning: host cron entry was left in place; the next tick removes it if this directory is gone.' >&2
+            fi
+            cd "$deploy_root"
+            rm -rf "pr-${{ github.event.number }}"

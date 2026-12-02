@@ -45,6 +45,13 @@ if [ ! -f /var/www/html/wp-config.php ]; then
                      --extra-php="\$_SERVER['HTTPS'] = 'on'; define('FORCE_SSL_ADMIN', true); define('WP_DEBUG', true); define('WP_DEBUG_LOG', true); define('WP_DEBUG_DISPLAY', true); @ini_set('display_errors', 1);"
 fi
 
+# Only deployments with a host scheduler disable page-triggered cron.
+if [ "${SOKIN_DISABLE_WP_CRON:-0}" = "1" ]; then
+    wp config set DISABLE_WP_CRON true --raw --type=constant
+else
+    wp config set DISABLE_WP_CRON false --raw --type=constant
+fi
+
 # --- 4. Install WordPress ---
 # A reliable way to check for a true installation is to see if the users table exists.
 if ! wp db tables 'wp_users' --skip-plugins --skip-themes --quiet; then
@@ -61,12 +68,18 @@ if ! wp plugin is-installed woocommerce; then
     wp plugin install woocommerce --version="${WOOCOMMERCE_VERSION:-11.2.1}" --activate
 fi
 
-if ! wp plugin is-active sokin-pay; then
-    wp plugin activate sokin-pay
+# The previous manual-install slug uses the same gateway code and settings.
+# Deactivate it before loading the renamed plugin to avoid duplicate functions.
+if wp plugin is-active sokin-pay; then
+    wp plugin deactivate sokin-pay
+fi
+
+if ! wp plugin is-active sokin-checkout; then
+    wp plugin activate sokin-checkout
 fi
 
 # --- 6. Normalize plugin tree to match release ZIP ---
-PLUGIN_DIR="/var/www/html/wp-content/plugins/sokin-pay"
+PLUGIN_DIR="/var/www/html/wp-content/plugins/sokin-checkout"
 
 # This step is destructive: it deletes development-only files from the plugin
 # directory so the running site mirrors what ships in the release archive.
@@ -99,9 +112,13 @@ else
     echo "Skipping release-tree normalization (SOKIN_NORMALIZE_PLUGIN_TREE!=1); preserving plugin directory as-is."
 fi
 
-# Remove legacy files from pre-sokin-pay builds so Plugin Check scans only the
+# Remove legacy files from pre-sokin-checkout builds so Plugin Check scans only the
 # current plugin tree in reused dev/test environments.
 LEGACY_PLUGIN_FILES=(
+    "$PLUGIN_DIR/sokin-pay.php"
+    "$PLUGIN_DIR/languages/sokin-pay.pot"
+    "$PLUGIN_DIR/languages/sokin-pay.po"
+    "$PLUGIN_DIR/languages/woo-cpay.pot"
     "$PLUGIN_DIR/includes/class_woo_cpay_loader.php"
     "$PLUGIN_DIR/includes/class_woo_cpay_woo_functions.php"
 )
@@ -125,7 +142,7 @@ fi
 
 # --- 7. Configure Options ---
 # With plugins active, we can now fetch metadata and set final options.
-PLUGIN_VERSION=$(wp eval 'echo get_plugin_data(WP_PLUGIN_DIR . "/sokin-pay/sokin-pay.php")["Version"];' 2>/dev/null || echo "Unknown")
+PLUGIN_VERSION=$(wp eval 'echo get_plugin_data(WP_PLUGIN_DIR . "/sokin-checkout/sokin-checkout.php")["Version"];' 2>/dev/null || echo "Unknown")
 
 # Dynamically set final site title based on VIRTUAL_HOST.
 if [[ "$VIRTUAL_HOST" == *pr-* ]]; then
