@@ -95,25 +95,25 @@ final class GatewayLogWarningTest extends Platasokin_TestCase {
 		mkdir( $logs_dir );
 		Platasokin_Test_Env::$writable_overrides[ $logs_dir ] = false;
 
-		platasokin_gateway_log_warning( 'Sokin Pay: something happened' );
+		platasokin_gateway_log_warning( 'Sokin Checkout: something happened' );
 
 		$this->assertSame( array(), Platasokin_Test_Env::$logger->warnings );
-		$this->assertStringContainsString( 'Sokin Checkout WARNING: Sokin Pay: something happened', $this->errorLogContents() );
+		$this->assertStringContainsString( 'Sokin Checkout WARNING: Sokin Checkout: something happened', $this->errorLogContents() );
 	}
 
 	public function test_falls_back_when_uploads_basedir_is_not_writable() {
 		$this->forceFallback();
 
-		platasokin_gateway_log_warning( 'Sokin Pay: something happened' );
+		platasokin_gateway_log_warning( 'Sokin Checkout: something happened' );
 
 		$this->assertSame( array(), Platasokin_Test_Env::$logger->warnings );
-		$this->assertStringContainsString( 'Sokin Checkout WARNING: Sokin Pay: something happened', $this->errorLogContents() );
+		$this->assertStringContainsString( 'Sokin Checkout WARNING: Sokin Checkout: something happened', $this->errorLogContents() );
 	}
 
 	public function test_falls_back_when_uploads_basedir_does_not_exist() {
 		Platasokin_Test_Env::$uploads_basedir = $this->uploads_dir . '/missing';
 
-		platasokin_gateway_log_warning( 'Sokin Pay: something happened' );
+		platasokin_gateway_log_warning( 'Sokin Checkout: something happened' );
 
 		$this->assertSame( array(), Platasokin_Test_Env::$logger->warnings );
 		$this->assertStringContainsString( 'Sokin Checkout WARNING', $this->errorLogContents() );
@@ -122,7 +122,7 @@ final class GatewayLogWarningTest extends Platasokin_TestCase {
 	public function test_falls_back_when_uploads_basedir_is_empty() {
 		Platasokin_Test_Env::$uploads_basedir = '';
 
-		platasokin_gateway_log_warning( 'Sokin Pay: something happened' );
+		platasokin_gateway_log_warning( 'Sokin Checkout: something happened' );
 
 		$this->assertSame( array(), Platasokin_Test_Env::$logger->warnings );
 		$this->assertStringContainsString( 'Sokin Checkout WARNING', $this->errorLogContents() );
