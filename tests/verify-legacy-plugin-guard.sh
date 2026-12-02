@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Activate the unguarded legacy plugin before and after Sokin Checkout.
-# Both orders must avoid a redeclare fatal, leave only Sokin Checkout active,
-# and record the replacement notice.
+# Legacy Sokin Pay active, then Sokin Checkout: no fatal, legacy dropped, notice shown.
+# Sokin Checkout active, then legacy activation: that request fails, legacy stays
+# inactive, and the next request loads. The legacy file is left untouched.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,6 +49,7 @@ function platasokin_legacy_only_marker() {
 	return 'legacy';
 }
 PHP
+legacy_checksum="$(cksum "${legacy_file}")"
 
 assert_checkout_only() {
   if wp plugin is-active sokin-pay; then
@@ -71,33 +72,39 @@ assert_notice() {
   fi
 }
 
-assert_legacy_file_restored() {
-  if [[ ! -f "${legacy_file}" ]] || ! grep -q "function platasokin_legacy_only_marker" "${legacy_file}"; then
-    echo "Legacy main file was not restored after the request." >&2
-    exit 1
-  fi
-  if [[ -e "${legacy_file}.sokin-checkout-held" ]]; then
-    echo "Legacy hold file was left behind." >&2
+assert_legacy_file_unchanged() {
+  if [[ "$(cksum "${legacy_file}")" != "${legacy_checksum}" ]]; then
+    echo "Legacy main file was modified." >&2
     exit 1
   fi
 }
 
+echo "Order: Sokin Pay, then Sokin Checkout"
+wp plugin deactivate sokin-checkout >/dev/null 2>&1 || true
+wp plugin activate sokin-pay >/dev/null
+wp transient delete sokin_checkout_legacy_deactivated >/dev/null 2>&1 || true
+wp plugin activate sokin-checkout >/dev/null
+assert_checkout_only
+assert_notice
+assert_legacy_file_unchanged
+echo "PASS: activating Sokin Checkout while legacy Sokin Pay is active does not fatal"
+
 echo "Order: Sokin Checkout, then Sokin Pay"
 wp plugin activate sokin-checkout >/dev/null
-wp plugin deactivate sokin-pay >/dev/null 2>&1 || true
 wp transient delete sokin_checkout_legacy_deactivated >/dev/null 2>&1 || true
-wp plugin activate sokin-pay >/dev/null
+set +e
+activate_output="$(wp plugin activate sokin-pay 2>&1)"
+activate_status=$?
+set -e
+if [[ "${activate_status}" -eq 0 ]]; then
+  echo "Activating legacy Sokin Pay was expected to fail." >&2
+  printf '%s\n' "${activate_output}" >&2
+  exit 1
+fi
 assert_checkout_only
-assert_notice
-assert_legacy_file_restored
-echo "PASS: activating legacy Sokin Pay while Sokin Checkout is active does not fatal"
-
-echo "Order: Sokin Pay, then Sokin Checkout"
-wp transient delete sokin_checkout_legacy_deactivated >/dev/null
-wp plugin deactivate sokin-checkout >/dev/null
-wp plugin activate sokin-pay >/dev/null
-wp plugin activate sokin-checkout >/dev/null
-assert_checkout_only
-assert_notice
-assert_legacy_file_restored
-echo "PASS: activating Sokin Checkout while legacy Sokin Pay is active does not fatal"
+if ! wp eval 'echo "next-request-ok";' | grep -q "next-request-ok"; then
+  echo "The next request did not load." >&2
+  exit 1
+fi
+assert_legacy_file_unchanged
+echo "PASS: activating legacy Sokin Pay while Sokin Checkout is active fails, and the next request loads"
