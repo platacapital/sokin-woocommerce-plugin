@@ -3,7 +3,7 @@
  * Plugin Name: Sokin Checkout
  * Plugin URI:
  * Description: This plugin seamlessly integrates with your WooCommerce store, providing a secure and efficient way to process payments. Enable a variety of secure payment options, including credit cards and pay by bank.
- * Version: 1.1.6
+ * Version: 1.1.7
  * Author: Sokin
  * Author URI:
  * Requires at least: 6.5
@@ -160,7 +160,7 @@ if ( defined( 'PLATASOKIN_VERSION' ) ) {
 	return;
 }
 
-define( 'PLATASOKIN_VERSION', '1.1.6' );
+define( 'PLATASOKIN_VERSION', '1.1.7' );
 
 if ( ! function_exists( 'platasokin_activate' ) ) {
 	/**
