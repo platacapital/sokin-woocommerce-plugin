@@ -1,11 +1,11 @@
 === Sokin Checkout ===
 Contributors: platasokin
-Version: 1.1.6
+Version: 1.1.7
 Tags: woocommerce, payments, payment gateway, credit card, ecommerce
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.6
+Stable tag: 1.1.7
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -78,6 +78,12 @@ Is WooCommerce plugin mandatory for Sokin Checkout plugin?
 Yes, Sokin Checkout plugin is based on WooCommerce. It uses WooCommerce features and data.
 
 == Changelog ==
+
+= 1.1.7 =
+* Released: 2026-12-02
+* Plugin renamed to Sokin Checkout with text domain sokin-checkout.
+* Service URLs must be HTTPS, and settings save atomically.
+* The old Sokin Pay plugin is deactivated automatically when Sokin Checkout is active. Saved settings are unchanged.
 
 = 1.1.6 =
 * Released: 2026-11-03
