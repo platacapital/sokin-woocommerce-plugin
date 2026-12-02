@@ -61,58 +61,146 @@ if ( ! function_exists( 'platasokin_strip_legacy_plugins' ) ) {
 	}
 }
 
+if ( ! function_exists( 'platasokin_legacy_process_is_running' ) ) {
+	/**
+	 * Whether a process id still exists.
+	 *
+	 * @param int $process_id Process id.
+	 * @return bool
+	 */
+	function platasokin_legacy_process_is_running( $process_id ) {
+		if ( $process_id <= 0 ) {
+			return false;
+		}
+
+		if ( function_exists( 'posix_kill' ) ) {
+			return posix_kill( $process_id, 0 );
+		}
+
+		return is_dir( '/proc/' . $process_id );
+	}
+}
+
 if ( ! function_exists( 'platasokin_hold_legacy_plugin_file' ) ) {
 	/**
-	 * Pause one legacy main file until shutdown.
+	 * Pause one legacy main file until every request that paused it has finished.
 	 *
 	 * WordPress includes active plugins from a list captured before any plugin
 	 * runs, and activate_plugin() includes the file before the activate hook.
-	 * Pausing the file is what stops the redeclare in both of those orders.
+	 * A request-counted pause is what stops that include from redeclaring
+	 * functions. The original file is restored only when no request still
+	 * holds it.
 	 *
 	 * @param string $basename Plugin basename.
 	 */
 	function platasokin_hold_legacy_plugin_file( $basename ) {
-		$real = wp_normalize_path( WP_PLUGIN_DIR . '/' . $basename );
-		$held = $real . '.sokin-checkout-held';
+		$real      = wp_normalize_path( WP_PLUGIN_DIR . '/' . $basename );
+		$held      = $real . '.sokin-checkout-held';
+		$lock_path = $real . '.sokin-checkout-lock';
+		$count_path = $real . '.sokin-checkout-holders';
 
-		if ( ! is_file( $real ) || file_exists( $held ) || ! is_writable( $real ) || ! is_writable( dirname( $real ) ) ) {
+		if ( ! is_file( $real ) && ! is_file( $held ) ) {
 			return;
 		}
 
-		$contents = file_get_contents( $real, false, null, 0, 400 );
-		if ( is_string( $contents ) && false !== strpos( $contents, platasokin_legacy_hold_marker() ) ) {
+		$directory = dirname( $real );
+		if ( ! is_writable( $directory ) ) {
 			return;
 		}
 
-		if ( ! rename( $real, $held ) ) {
+		$lock = fopen( $lock_path, 'c' );
+		if ( false === $lock || ! flock( $lock, LOCK_EX ) ) {
+			if ( is_resource( $lock ) ) {
+				fclose( $lock );
+			}
 			return;
 		}
 
-		$stub  = "<?php\n// " . platasokin_legacy_hold_marker() . "\n";
-		$stub .= "/**\n * Plugin Name: Sokin Pay\n * Description: Paused while Sokin Checkout is active.\n * Version: 1.1.6\n */\n";
-		$stub .= "if ( ! defined( 'ABSPATH' ) ) {\n\texit;\n}\n";
-		file_put_contents( $real, $stub );
-		register_shutdown_function( 'platasokin_restore_legacy_plugin_file', $real, $held );
+		$contents = is_file( $real ) ? file_get_contents( $real, false, null, 0, 400 ) : '';
+		$is_stub  = is_string( $contents ) && false !== strpos( $contents, platasokin_legacy_hold_marker() );
+		if ( ! $is_stub && is_file( $real ) && is_writable( $real ) && ! is_file( $held ) ) {
+			if ( rename( $real, $held ) ) {
+				$stub  = "<?php\n// " . platasokin_legacy_hold_marker() . "\n";
+				$stub .= "/**\n * Plugin Name: Sokin Pay\n * Description: Paused while Sokin Checkout is active.\n * Version: 1.1.6\n */\n";
+				$stub .= "if ( ! defined( 'ABSPATH' ) ) {\n\texit;\n}\n";
+				file_put_contents( $real, $stub );
+			}
+		}
+
+		$holders = array();
+		if ( is_file( $count_path ) ) {
+			$decoded = json_decode( (string) file_get_contents( $count_path ), true );
+			if ( is_array( $decoded ) ) {
+				$holders = $decoded;
+			}
+		}
+
+		$holders = array_values(
+			array_filter(
+				array_map( 'intval', $holders ),
+				'platasokin_legacy_process_is_running'
+			)
+		);
+		$holders[] = getmypid();
+		file_put_contents( $count_path, wp_json_encode( array_values( array_unique( $holders ) ) ) );
+		flock( $lock, LOCK_UN );
+		fclose( $lock );
+
+		register_shutdown_function( 'platasokin_restore_legacy_plugin_file', $real, $held, $lock_path, $count_path );
 	}
 }
 
 if ( ! function_exists( 'platasokin_restore_legacy_plugin_file' ) ) {
 	/**
-	 * Put a paused legacy file back after the request.
+	 * Restore a paused legacy file after the last holding request exits.
 	 *
-	 * @param string $real Original path.
-	 * @param string $held Backup path.
+	 * @param string $real       Original path.
+	 * @param string $held       Backup path.
+	 * @param string $lock_path  Lock path.
+	 * @param string $count_path Holder list path.
 	 */
-	function platasokin_restore_legacy_plugin_file( $real, $held ) {
-		if ( ! is_file( $held ) ) {
+	function platasokin_restore_legacy_plugin_file( $real, $held, $lock_path, $count_path ) {
+		$lock = fopen( $lock_path, 'c' );
+		if ( false === $lock || ! flock( $lock, LOCK_EX ) ) {
+			if ( is_resource( $lock ) ) {
+				fclose( $lock );
+			}
 			return;
 		}
 
-		if ( is_file( $real ) ) {
-			unlink( $real );
+		$holders = array();
+		if ( is_file( $count_path ) ) {
+			$decoded = json_decode( (string) file_get_contents( $count_path ), true );
+			if ( is_array( $decoded ) ) {
+				$holders = $decoded;
+			}
 		}
 
-		rename( $held, $real );
+		$holders = array_values(
+			array_filter(
+				array_map( 'intval', $holders ),
+				static function ( $process_id ) {
+					return getmypid() !== $process_id && platasokin_legacy_process_is_running( $process_id );
+				}
+			)
+		);
+
+		if ( array() === $holders ) {
+			if ( is_file( $count_path ) ) {
+				unlink( $count_path );
+			}
+			if ( is_file( $held ) ) {
+				if ( is_file( $real ) ) {
+					unlink( $real );
+				}
+				rename( $held, $real );
+			}
+		} else {
+			file_put_contents( $count_path, wp_json_encode( $holders ) );
+		}
+
+		flock( $lock, LOCK_UN );
+		fclose( $lock );
 	}
 }
 
@@ -139,7 +227,8 @@ if ( ! function_exists( 'platasokin_deactivate_legacy_plugins' ) ) {
 
 		if ( is_multisite() ) {
 			$network = get_site_option( 'active_sitewide_plugins', array() );
-			if ( is_array( $network ) ) {
+			$checkout_basename = plugin_basename( __FILE__ );
+			if ( is_array( $network ) && isset( $network[ $checkout_basename ] ) ) {
 				$changed = false;
 				foreach ( $legacy as $basename ) {
 					if ( isset( $network[ $basename ] ) ) {
