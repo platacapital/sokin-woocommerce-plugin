@@ -37,7 +37,7 @@ Production service hosts are `payment-gateway.sokin.com` and `pay.sokin.com`; sa
 
 * Privacy policy: [Sokin Global Privacy Policy](https://sokin.com/legal/privacy-policy).
 * Service terms: [Sokin legal terms and policies](https://sokin.com/legal). Use the terms applicable to your account and region, as provided during merchant onboarding.
-* Integration instructions: [Sokin Checkoutment Acceptance plugin guide](https://support.sokin.com/article/payment-acceptance-plugin).
+* Integration instructions: [Sokin Payment Acceptance plugin guide](https://support.sokin.com/article/payment-acceptance-plugin).
 
 #### Configuration
 
