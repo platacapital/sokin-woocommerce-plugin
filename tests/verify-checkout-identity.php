@@ -131,6 +131,29 @@ try {
 		platasokin_assert_checkout_identity( array() !== $rejected_api->get_errors(), 'A rejected API URL reports an admin error' );
 		platasokin_assert_checkout_identity( $stored_service_urls === $settings_after_rejected_api, 'A rejected API URL leaves saved settings unchanged' );
 	}
+
+	update_option( $settings_option, $stored_service_urls );
+	$blank_api = platasokin_save_gateway_settings( '', $stored_service_urls['platasokin_redirect_url'] );
+	platasokin_assert_checkout_identity( array() !== $blank_api->get_errors(), 'A blank API URL reports an admin error' );
+	platasokin_assert_checkout_identity( $stored_service_urls === get_option( $settings_option ), 'A blank API URL leaves saved settings unchanged' );
+
+	$blank_redirect = platasokin_save_gateway_settings( $stored_service_urls['platasokin_api_url'], '   ' );
+	platasokin_assert_checkout_identity( array() !== $blank_redirect->get_errors(), 'A blank checkout URL reports an admin error' );
+	platasokin_assert_checkout_identity( $stored_service_urls === get_option( $settings_option ), 'A blank checkout URL leaves saved settings unchanged' );
+
+	$partial_save = new Platasokin_WC_Gateway();
+	$partial_post = platasokin_gateway_settings_post(
+		'https://payment-gateway.sokin.com/api/services/v1',
+		'http://pay.sokin.com/sokinpay/customerPay'
+	);
+	$partial_post['woocommerce_sokinpay_gateway_platasokin_x_api_key'] = 'production-key-that-must-not-save';
+	$partial_save->set_post_data( $partial_post );
+	platasokin_assert_checkout_identity( false === $partial_save->process_admin_options(), 'One rejected URL rejects the whole settings save' );
+	platasokin_assert_checkout_identity( array() !== $partial_save->get_errors(), 'One rejected URL reports an admin error before anything is saved' );
+	platasokin_assert_checkout_identity( $stored_service_urls === get_option( $settings_option ), 'A rejected URL does not save the other submitted production settings' );
+
+	include WP_PLUGIN_DIR . '/sokin-checkout/sokin-checkout.php';
+	platasokin_assert_checkout_identity( function_exists( 'platasokin_duplicate_plugin_notice' ), 'A second load of Sokin Checkout does not redeclare its functions' );
 } finally {
 	update_option( $settings_option, $settings_before_url_save );
 }

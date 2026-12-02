@@ -47,3 +47,56 @@ if bash "${repo_root}/scripts/build-wporg-zip.sh" --check "$bad"; then
   exit 1
 fi
 echo "text-domain check rejects a sokin-pay fixture"
+
+missing_domain="$(mktemp -d "${TMPDIR:-/tmp}/sokin-checkout-missing-domain.XXXXXX")"
+mkdir -p "${missing_domain}/languages"
+cat > "${missing_domain}/sokin-checkout.php" <<'PHP'
+<?php
+/**
+ * Plugin Name: Missing domain
+ * Text Domain: sokin-checkout
+ * Domain Path: /languages
+ */
+_n_noop( 'One item', 'sokin-checkout' );
+PHP
+if bash "${repo_root}/scripts/build-wporg-zip.sh" --check "$missing_domain"; then
+  echo "Text-domain check treated a plural string as the text domain." >&2
+  exit 1
+fi
+echo "text-domain check rejects a noop call with no domain argument"
+rm -rf "$missing_domain"
+
+tested_header="$(mktemp -d "${TMPDIR:-/tmp}/sokin-checkout-tested-header.XXXXXX")"
+mkdir -p "${tested_header}/languages"
+cat > "${tested_header}/sokin-checkout.php" <<'PHP'
+<?php
+/**
+ * Plugin Name: Tested header
+ * Tested up to: 7.1
+ * Text Domain: sokin-checkout
+ * Domain Path: /languages
+ */
+__( 'Hello', 'sokin-checkout' );
+PHP
+if bash "${repo_root}/scripts/build-wporg-zip.sh" --check "$tested_header"; then
+  echo "Text-domain check accepted Tested up to in the PHP header." >&2
+  exit 1
+fi
+echo "text-domain check rejects Tested up to in the PHP header"
+rm -rf "$tested_header"
+
+method_call="$(mktemp -d "${TMPDIR:-/tmp}/sokin-checkout-method-call.XXXXXX")"
+mkdir -p "${method_call}/languages"
+cat > "${method_call}/sokin-checkout.php" <<'PHP'
+<?php
+/**
+ * Plugin Name: Method call
+ * Text Domain: sokin-checkout
+ * Domain Path: /languages
+ */
+__( 'Hello', 'sokin-checkout' );
+$object->translate( 'not gettext' );
+PHP
+bash "${repo_root}/scripts/build-wporg-zip.sh" --check "$method_call"
+echo "text-domain check ignores a method named translate"
+rm -rf "$method_call"

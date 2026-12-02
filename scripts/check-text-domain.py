@@ -53,13 +53,13 @@ MIN_STRINGS = {
     "esc_html_e": 2,
     "esc_attr__": 2,
     "esc_attr_e": 2,
-    "_n_noop": 2,
+    "_n_noop": 3,
     "translate": 2,
     "_x": 3,
     "_ex": 3,
     "esc_html_x": 3,
     "esc_attr_x": 3,
-    "_nx_noop": 3,
+    "_nx_noop": 4,
     "_n": 3,
     "_nx": 4,
     "wp_set_script_translations": 2,
@@ -72,6 +72,7 @@ CALL_PATTERN = re.compile(
 )
 HEADER_TEXT_DOMAIN = re.compile(r"^[ \t]*\*[ \t]*Text Domain:[ \t]*(\S+)[ \t]*$", re.M)
 HEADER_DOMAIN_PATH = re.compile(r"^[ \t]*\*[ \t]*Domain Path:[ \t]*(\S+)[ \t]*$", re.M)
+HEADER_TESTED_UP_TO = re.compile(r"^[ \t]*\*[ \t]*Tested up to\s*:", re.I | re.M)
 POT_DOMAIN = re.compile(r'^"X-Domain:[ \t]*([^"\\]+)[ \t]*\\n"', re.M)
 TRANSLATION_FILENAME = re.compile(
     r"^" + re.escape(PLUGIN_SLUG) + r"(?:-[A-Za-z0-9_]+)?\.(?:pot|po|mo)$"
@@ -154,10 +155,51 @@ def is_function_definition(text: str, name_start: int) -> bool:
     return re.search(r"\bfunction\s+$", before) is not None
 
 
+def is_non_gettext_name(text: str, name_start: int) -> bool:
+    """Skip property, method, and static calls that share a gettext name."""
+    if name_start <= 0:
+        return False
+    previous = text[name_start - 1]
+    if previous in ".$":
+        return True
+    return text[max(0, name_start - 2) : name_start] in {"->", "::"}
+
+
+def string_spans(text: str) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
+    in_string: str | None = None
+    start = 0
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if in_string:
+            if char == "\\":
+                index += 2
+                continue
+            if char == in_string:
+                spans.append((start, index + 1))
+                in_string = None
+            index += 1
+            continue
+        if char in {"'", '"'}:
+            in_string = char
+            start = index
+        index += 1
+    return spans
+
+
+def inside_span(spans: list[tuple[int, int]], position: int) -> bool:
+    return any(start <= position < end for start, end in spans)
+
+
 def check_calls(path: Path, text: str, errors: list[str]) -> int:
     matched = 0
+    spans = string_spans(text)
     for match in CALL_PATTERN.finditer(text):
-        if is_function_definition(text, match.start("fn")):
+        name_start = match.start("fn")
+        if inside_span(spans, name_start) or is_non_gettext_name(text, name_start):
+            continue
+        if is_function_definition(text, name_start):
             continue
         function_name = match.group("fn")
         args, _end = extract_args(text, match.end("fn"))
@@ -188,6 +230,11 @@ def check_headers(root: Path, errors: list[str]) -> None:
         errors.append(f"Missing main plugin file {PLUGIN_SLUG}.php")
         return
     header = read_text(main_file)
+    header_comment = header.split("*/", 1)[0]
+    if HEADER_TESTED_UP_TO.search(header_comment):
+        errors.append(
+            f"{main_file}: remove Tested up to from the PHP plugin header; keep it only in readme.txt"
+        )
     text_domain = HEADER_TEXT_DOMAIN.search(header)
     domain_path = HEADER_DOMAIN_PATH.search(header)
     if text_domain is None:

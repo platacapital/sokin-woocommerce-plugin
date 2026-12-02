@@ -389,7 +389,7 @@ function platasokin_init_gateway_class() {
 
 			$value = is_null( $value ) ? '' : trim( wp_unslash( $value ) );
 			if ( '' === $value ) {
-				return '';
+				throw new Exception( esc_html__( 'Enter a valid HTTPS service URL.', 'sokin-checkout' ) );
 			}
 
 			$parts = wp_parse_url( $value );
@@ -403,6 +403,28 @@ function platasokin_init_gateway_class() {
 			}
 
 			return untrailingslashit( esc_url_raw( $value, array( 'https' ) ) );
+		}
+
+		/**
+		 * Save settings only when both service URLs are acceptable.
+		 *
+		 * WooCommerce otherwise saves the other submitted fields after one URL
+		 * throws, which can mix a production key with a leftover sandbox URL.
+		 *
+		 * @return bool Whether the settings were saved.
+		 */
+		public function process_admin_options() {
+			$post_data = $this->get_post_data();
+
+			try {
+				$this->validate_service_url( $post_data[ $this->get_field_key( 'platasokin_api_url' ) ] ?? null );
+				$this->validate_service_url( $post_data[ $this->get_field_key( 'platasokin_redirect_url' ) ] ?? null );
+			} catch ( Exception $exception ) {
+				$this->add_error( $exception->getMessage() );
+				return false;
+			}
+
+			return parent::process_admin_options();
 		}
 
 		public function payment_fields() {

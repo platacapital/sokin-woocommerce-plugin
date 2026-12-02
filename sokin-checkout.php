@@ -21,20 +21,43 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PLATASOKIN_VERSION', '1.1.6' );
+if ( ! function_exists( 'platasokin_duplicate_plugin_notice' ) ) {
+	/**
+	 * Explain why this copy did not load.
+	 */
+	function platasokin_duplicate_plugin_notice() {
+		if ( ! current_user_can( 'activate_plugins' ) ) {
+			return;
+		}
 
-/**
- * Plugin activation callback.
- */
-function platasokin_activate() {
-	require_once plugin_dir_path( __FILE__ ) . 'includes/class-platasokin-activator.php';
-	Platasokin_Activator::activate();
+		echo '<div class="notice notice-error"><p>';
+		echo esc_html__( 'Sokin Checkout was not loaded because another Sokin payment plugin is already active. Deactivate the older Sokin Pay folder, then activate Sokin Checkout.', 'sokin-checkout' );
+		echo '</p></div>';
+	}
 }
 
-/**
- * Register front-end stylesheet.
- */
-function platasokin_register_gateway_styles() {
+if ( defined( 'PLATASOKIN_VERSION' ) ) {
+	add_action( 'admin_notices', 'platasokin_duplicate_plugin_notice' );
+	return;
+}
+
+define( 'PLATASOKIN_VERSION', '1.1.6' );
+
+if ( ! function_exists( 'platasokin_activate' ) ) {
+	/**
+	 * Plugin activation callback.
+	 */
+	function platasokin_activate() {
+		require_once plugin_dir_path( __FILE__ ) . 'includes/class-platasokin-activator.php';
+		Platasokin_Activator::activate();
+	}
+}
+
+if ( ! function_exists( 'platasokin_register_gateway_styles' ) ) {
+	/**
+	 * Register front-end stylesheet.
+	 */
+	function platasokin_register_gateway_styles() {
 	if ( ! function_exists( 'is_checkout' ) || ! is_checkout() ) {
 		return;
 	}
@@ -46,17 +69,19 @@ function platasokin_register_gateway_styles() {
 		PLATASOKIN_VERSION,
 		'all'
 	);
-	wp_enqueue_style( 'platasokin_gateway_style' );
+		wp_enqueue_style( 'platasokin_gateway_style' );
+	}
 }
 
 add_action( 'wp_enqueue_scripts', 'platasokin_register_gateway_styles' );
 
-/**
- * Register admin script for WooCommerce order screens.
- *
- * @param string $hook Current admin hook suffix.
- */
-function platasokin_register_gateway_scripts( $hook ) {
+if ( ! function_exists( 'platasokin_register_gateway_scripts' ) ) {
+	/**
+	 * Register admin script for WooCommerce order screens.
+	 *
+	 * @param string $hook Current admin hook suffix.
+	 */
+	function platasokin_register_gateway_scripts( $hook ) {
 	if ( 'post.php' !== $hook && 'post-new.php' !== $hook ) {
 		return;
 	}
@@ -89,18 +114,21 @@ function platasokin_register_gateway_scripts( $hook ) {
 		$order = wc_get_order( $order_id );
 		if ( $order && 'failed' === $order->get_status() ) {
 			wp_add_inline_style( 'platasokin_gateway_admin_style', '.button.refund-items{display:none;}' );
+			}
 		}
 	}
 }
 
 add_action( 'admin_enqueue_scripts', 'platasokin_register_gateway_scripts' );
 
-/**
- * Plugin deactivation callback.
- */
-function platasokin_deactivate() {
-	require_once plugin_dir_path( __FILE__ ) . 'includes/class-platasokin-deactivator.php';
-	Platasokin_Deactivator::deactivate();
+if ( ! function_exists( 'platasokin_deactivate' ) ) {
+	/**
+	 * Plugin deactivation callback.
+	 */
+	function platasokin_deactivate() {
+		require_once plugin_dir_path( __FILE__ ) . 'includes/class-platasokin-deactivator.php';
+		Platasokin_Deactivator::deactivate();
+	}
 }
 
 register_activation_hook( __FILE__, 'platasokin_activate' );
@@ -108,44 +136,50 @@ register_deactivation_hook( __FILE__, 'platasokin_deactivate' );
 
 require plugin_dir_path( __FILE__ ) . 'includes/class-platasokin-plugin.php';
 
-/**
- * Bootstrap plugin runtime (WooCommerce gateway is loaded from here).
- */
-function platasokin_run() {
-	require_once plugin_dir_path( __FILE__ ) . 'includes/class-platasokin-wc-gateway.php';
-	$plugin = new Platasokin_Plugin();
-	$plugin->run();
+if ( ! function_exists( 'platasokin_run' ) ) {
+	/**
+	 * Bootstrap plugin runtime (WooCommerce gateway is loaded from here).
+	 */
+	function platasokin_run() {
+		require_once plugin_dir_path( __FILE__ ) . 'includes/class-platasokin-wc-gateway.php';
+		$plugin = new Platasokin_Plugin();
+		$plugin->run();
+	}
 }
 
 platasokin_run();
 
-/**
- * Declare compatibility with cart/checkout blocks.
- */
-function platasokin_declare_cart_checkout_blocks_compatibility() {
-	if ( class_exists( '\Automattic\WooCommerce\Utilities\FeaturesUtil' ) ) {
-		\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', __FILE__, true );
+if ( ! function_exists( 'platasokin_declare_cart_checkout_blocks_compatibility' ) ) {
+	/**
+	 * Declare compatibility with cart/checkout blocks.
+	 */
+	function platasokin_declare_cart_checkout_blocks_compatibility() {
+		if ( class_exists( '\Automattic\WooCommerce\Utilities\FeaturesUtil' ) ) {
+			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', __FILE__, true );
+		}
 	}
 }
 
 add_action( 'before_woocommerce_init', 'platasokin_declare_cart_checkout_blocks_compatibility' );
 
-/**
- * Register Blocks checkout payment method type.
- */
-function platasokin_register_blocks_payment_method_type() {
-	if ( ! class_exists( 'Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType' ) ) {
-		return;
-	}
-
-	require_once plugin_dir_path( __FILE__ ) . 'includes/class-platasokin-blocks.php';
-
-	add_action(
-		'woocommerce_blocks_payment_method_type_registration',
-		function ( Automattic\WooCommerce\Blocks\Payments\PaymentMethodRegistry $payment_method_registry ) {
-			$payment_method_registry->register( new Platasokin_Blocks_Payment_Method() );
+if ( ! function_exists( 'platasokin_register_blocks_payment_method_type' ) ) {
+	/**
+	 * Register Blocks checkout payment method type.
+	 */
+	function platasokin_register_blocks_payment_method_type() {
+		if ( ! class_exists( 'Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType' ) ) {
+			return;
 		}
-	);
+
+		require_once plugin_dir_path( __FILE__ ) . 'includes/class-platasokin-blocks.php';
+
+		add_action(
+			'woocommerce_blocks_payment_method_type_registration',
+			function ( Automattic\WooCommerce\Blocks\Payments\PaymentMethodRegistry $payment_method_registry ) {
+				$payment_method_registry->register( new Platasokin_Blocks_Payment_Method() );
+			}
+		);
+	}
 }
 
 add_action( 'woocommerce_blocks_loaded', 'platasokin_register_blocks_payment_method_type' );
