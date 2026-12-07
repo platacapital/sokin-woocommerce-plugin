@@ -63,6 +63,16 @@ if ! wp db tables 'wp_users' --skip-plugins --skip-themes --quiet; then
                     --skip-email
 fi
 
+# A preview keeps the URL it was installed with. When VIRTUAL_HOST changes, move the stored URLs to it.
+CURRENT_HOST=$(wp option get home --skip-plugins --skip-themes)
+CURRENT_HOST=${CURRENT_HOST#*://}
+CURRENT_HOST=${CURRENT_HOST%%/*}
+TARGET_HOST=${VIRTUAL_HOST#*://}
+TARGET_HOST=${TARGET_HOST%%/*}
+if [ -n "$CURRENT_HOST" ] && [ -n "$TARGET_HOST" ] && [ "$CURRENT_HOST" != "$TARGET_HOST" ]; then
+    wp search-replace "$CURRENT_HOST" "$TARGET_HOST" --all-tables --skip-columns=guid --skip-plugins --skip-themes
+fi
+
 # --- 5. Install & Activate Plugins ---
 if ! wp plugin is-installed woocommerce; then
     wp plugin install woocommerce --version="${WOOCOMMERCE_VERSION:-11.2.1}" --activate

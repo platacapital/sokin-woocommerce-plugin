@@ -43,6 +43,8 @@ jobs:
       cancel-in-progress: false
       queue: max
     runs-on: ubuntu-latest
+    env:
+      PREVIEW_HOST: pr-${{ github.event.number }}.wordpress.dev.sokin.com
     needs: [build]
     steps:
       - name: Checkout code
@@ -91,7 +93,7 @@ jobs:
             cat > .env <<EOF
             ECR_REPO_URI=${{ secrets.ECR_URL }}
             IMAGE_TAG=pr-${{ github.sha }}
-            VIRTUAL_HOST=pr-${{ github.event.number }}.wordpress.develop.sokin.com
+            VIRTUAL_HOST=${{ env.PREVIEW_HOST }}
             ADMIN_USER=admin
             ADMIN_PASS=${{ secrets.ADMIN_PASS }}
             SOKIN_REDIRECT_URL=${{ secrets.SOKIN_REDIRECT_URL }}
@@ -120,4 +122,4 @@ jobs:
         with:
           message: |
             The PR environment has been deployed and is available at:
-            [http://pr-${{ github.event.number }}.wordpress.develop.sokin.com](http://pr-${{ github.event.number }}.wordpress.develop.sokin.com)
+            [https://${{ env.PREVIEW_HOST }}](https://${{ env.PREVIEW_HOST }})
